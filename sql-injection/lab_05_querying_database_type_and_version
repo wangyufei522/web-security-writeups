@@ -1,0 +1,11 @@
+#实验5
+这里就是要显示一些有用的信息，比如本题的数据库类型和版本信息；
+后续还可用类似方法爆表名、列名，找到interesting data；
+
+#要点
+首先要确认原查询列数（order by方法或union查询方法）
+然后确认哪列能回显（见lab_04的writeup）
+
+本题最后payload为：
+' union select banner,NULL from v$version--（查询两列，均能回显）
+Oracle 数据库联合查询必须要有有效的 table name，这里是 v$version，确认列数时可用 “dual” 作表名。
