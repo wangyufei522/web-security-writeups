@@ -9,3 +9,15 @@
 本题最后payload为：
 ' union select banner,NULL from v$version--（查询两列，均能回显）
 Oracle 数据库联合查询必须要有有效的 table name，这里是 v$version，确认列数时可用 “dual” 作表名。
+
+
+# 实验6
+方法一样，不过数据库是Microsoft的
+注意两个问题！！
+Microsoft数据库的注释是 “#”；
+URL 地址栏直接写 “#”可能不转义！所以一直返回错误，可将 “#” 换成 %23再尝试
+
+# 最终payload：
+' union select NULL,@@version#
+编码后是：
+%27%20union%20select%20NULL,@@version%23
