@@ -1,0 +1,8 @@
+# 实验4
+查找能输出文本的列
+其实就是CTF中的“找到回显的列”；
+
+# 要点
+注意要先确认列数（orderby或union查询确认）
+然后用union select 'abc',NULL,NULL,NULL--
+  用此方法来确认哪一列回显字符串
