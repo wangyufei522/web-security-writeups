@@ -13,9 +13,11 @@ Oracle 数据库联合查询必须要有有效的 table name，这里是 v$versi
 
 # 实验6
 方法一样，不过数据库是Microsoft的
-注意两个问题！！
-Microsoft数据库的注释是 “#”；
-URL 地址栏直接写 “#”可能不转义！所以一直返回错误，可将 “#” 换成 %23再尝试
+
+# 注意几个问题！！
+  # 通用注释是 --，但是MySQL要求--后面还要接个空格，由此引申出 -- -
+  # 是MySQL / MariaDB 特有的，
+  # URL 地址栏直接写 “#”可能不转义！所以一直返回错误，可将 “#” 换成 %23再尝试
 
 # 最终payload：
 ' union select NULL,@@version#
