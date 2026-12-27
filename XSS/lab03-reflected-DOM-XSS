@@ -1,0 +1,48 @@
+# 实验：反射型DOM-XSS
+
+纯 DOM 是 JS 直接从浏览器暴露的source里读数据，再不安全的写入危险函数导致的漏洞，服务器返回的页面模板是固定的；
+Reflected DOM XSS，是服务器返回的 html/JS 里包含了用户的数据，且这个回显的数据还被页面 JS 不安全处理；
+
+# Reflected DOM XSS的流程：
+  请求里的参数
+   ↓
+  服务器把它回显进响应（但放在不会直接执行的位置）
+   ↓
+  页面里的 JS 从响应/ DOM 里读出这个数据
+   ↓
+  JS 不安全地把它交给危险 sink → 脚本执行
+
+   # 举例来说：
+     <input id="q" value="&lt;img src=x onerror=alert(1)&gt;"> //（这里服务器回显包含用户数据，但已经被转义了，用户输入payload不会被执行）
+     <script>
+     var q = document.getElementById('q').value;  // 浏览器取 .value 会还原成 <img ...>
+     document.getElementById('result').innerHTML = q; // 危险 sink
+     </script>
+
+# 本题过程
+本题先用 “test123” 测试输入，在burp中抓到回包，内容是：
+{"results":[],"searchTerm":"test123"}
+
+ctrl+U 查看页面源代码，发现一个外部JS文件resources/js/searchResults.js
+查看这个文件，发现其中漏洞点大概如下：
+function search(path) {
+    var xhr = new XMLHttpRequest();
+
+    xhr.onreadystatechange = function() {
+        if (this.readyState == 4 && this.status == 200) {
+            eval('var searchResultsObj = ' + this.responseText);
+            displaySearchResults(searchResultsObj);
+        }
+    };
+
+    xhr.open("GET", path + window.location.search);
+    xhr.send();
+    
+    其中调用了eval危险函数，执行var searchResultsObj = this.responseText 
+     this.responseText 即burp中回包的内容，那么命令形似：
+     var searchResultsObj = {"results":[],"searchTerm":"test123"}
+     为了闭合双引号，尝试用"alert(1)}//   作为payload。发送后在response中发现双引号被转义成  \"
+     多测几组输入，发现反斜杠\没有被转义，于是payload改为\"alert(1)}//
+     这样eval执行    var searchResultsObj = {"results":[],"searchTerm":"\\"alert(1)}//"} 将双\\当做字符串，双引号成功闭合
+     但是alert没有被执行，为了让alert（1）被执行，将payload改为\"-alert(1)}//，即在alert前加了一个减号“-”
+     为了计算减法表达式，JS先会计算减号右边的值，即调用alert（1），弹窗成功触发
