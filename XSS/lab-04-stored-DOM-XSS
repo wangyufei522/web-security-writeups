@@ -1,0 +1,46 @@
+# 实验4：存储型DOM XSS
+
+#本题跟 lab03 类似
+
+读页面源码，发现可疑文件/resources/js/loadCommentsWithVulnerableEscapeHtml.js
+读该文件源码，发现以下可疑数据流：
+  
+function loadComments(postCommentPath) {
+    let xhr = new XMLHttpRequest();
+    xhr.onreadystatechange = function() {
+        if (this.readyState == 4 && this.status == 200) {
+            let comments = JSON.parse(this.responseText);
+            displayComments(comments);
+        }
+    };
+    xhr.open("GET", postCommentPath + window.location.search);
+    xhr.send();
+
+    function escapeHTML(html) {
+        return html.replace('<', '&lt;').replace('>', '&gt;');
+    }
+# loadComments函数令comments = 该blog所有评论，并调用 displayComments 函数展示评论内容
+# 漏洞函数 escapeHTML ，用 replace形式上转义了，但 replace 只转义第一个匹配的字符，如字符串为 <><>，则转义结果为 &lt;&gt;<>，第二对<>不受影响
+# 跟踪数据流，发现在显示comment.author和comment.body时都用漏洞：
+          let newInnerHtml = firstPElement.innerHTML + escapeHTML(comment.author)
+          firstPElement.innerHTML = newInnerHtml
+和
+          let commentBodyPElement = document.createElement("p");
+          commentBodyPElement.innerHTML = escapeHTML(comment.body);
+# 这两处都可以利用，以comment.body为例，若提交评论的内容为  <><img src=1 onerror=alert(1)>
+  那么经过escape函数处理后，变为   &lt;&gt;<img src=1 onerror=alert(1)>
+  页面JS执行  commentBodyPElement.innerHTML = &lt;&gt;<img src=1 onerror=alert(1)>，写入服务器数据库（存储型）
+# 刷新页面即有弹窗
+
+# 服务器和浏览器之间，整体流程如下：
+提交评论 → 服务器存进数据库
+   ↓
+之后任何用户打开这篇文章
+   ↓
+页面执行 loadComments('/post/comment')
+   ↓
+GET /post/comment?postId=1 → JSON 评论数组
+   ↓
+JSON.parse → displayComments(comments)
+   ↓
+comment.body → escapeHTML → innerHTML
