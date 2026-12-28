@@ -1,0 +1,113 @@
+
+## 一、题目分析
+
+搜索参数 `search` 的值会被回显到 HTML 响应里，但应用前面有一个 WAF，会拦截大多数 XSS 常用的标签和事件属性。
+
+直接提交常见的 payload 会失败，例如：
+
+```html
+<img src=1 onerror=print()>
+```
+
+服务器返回 `400`，说明 payload 被 WAF 拦截。因此需要先确认：**哪些 HTML 标签和哪些事件属性没有被拦截**。
+
+## 二、枚举允许的标签
+
+1. 在 Burp 的浏览器中搜索任意字符串，把搜索请求发送到 **Burp Intruder**。
+2. 把 `search` 的值改成 `<>`，光标放在两个尖括号中间，添加 payload 位置，变成：
+
+   ```text
+   <§§>
+   ```
+
+3. 打开 [XSS Cheat Sheet](https://portswigger.net/web-security/cross-site-scripting/cheat-sheet)，点击 **Copy tags to clipboard**。
+4. 在 Intruder 的 Payloads 面板中把标签列表粘贴进去，开始攻击。
+5. 观察响应状态码：绝大多数标签返回 `400`，而 `body` 返回 `200`。
+
+这说明 `body` 标签没有被 WAF 拦截。
+
+## 三、枚举允许的事件属性
+
+1. 把搜索词换成 `<body%20=1>`，在 `=` 前面添加 payload 位置：
+
+   ```text
+   <body%20§§=1>
+   ```
+
+   解码后相当于在 `body` 标签里测试一个事件属性。
+2. 清空刚才的 payloads，从 Cheat Sheet 点击 **Copy events to clipboard** 并粘贴事件列表。
+3. 开始攻击，发现 `onresize` 返回 `200`。
+
+> 注意：返回 `200` 只代表该标签/事件**没有被 WAF 拦截**，不代表它一定会自动执行。例如 `onbeforeinput`、`onbeforematch` 等事件也需要额外的触发条件，不适合这道题“不能依赖用户交互”的要求。`onresize` 可以通过改变 iframe 的视口大小自动触发，所以最终使用它。
+
+最终可用的 payload 是：
+
+```html
+<body onresize=print()>
+```
+
+## 四、为什么不能直接打开 URL
+
+`onresize` 只有在窗口或视口大小发生变化时才会触发。页面正常加载本身不会产生 resize 事件；如果手动拖动窗口缩放，又违反了题目“不能依赖用户交互”的要求。
+
+所以需要让受害者的浏览器加载页面后，**自动**发生一次视口尺寸变化。这里使用 PortSwigger 提供的 **Exploit server**：它用于托管攻击者页面，不是漏洞 lab 服务器。漏洞仍然是反射型 XSS。
+
+## 五、利用过程
+
+### 1. 在 Exploit server 存放攻击页面
+
+打开 lab 的 **Exploit server**，在 Body 中填入：
+
+```html
+<iframe src="https://YOUR-LAB-ID.web-security-academy.net/?search=%22%3E%3Cbody%20onresize=print()%3E" onload="this.style.width='100px'"></iframe>
+```
+
+把 `YOUR-LAB-ID` 替换成自己的 lab 实例 ID。
+
+其中 `search` 参数解码后是：
+
+```html
+"><body onresize=print()>
+```
+
+### 2. 投递给受害者
+
+点击 **Store**，再点击 **Deliver exploit to victim**。
+
+### 3. 完整触发链
+
+1. 模拟受害者打开 Exploit server 上的攻击页面；
+2. 页面里的 `<iframe>` 让受害者浏览器请求漏洞 lab 地址：
+
+   ```text
+   https://YOUR-LAB-ID.web-security-academy.net/?search="><body onresize=print()>
+   ```
+
+3. lab 服务器把 `search` 的值反射进 HTML 响应；
+4. 浏览器解析响应，识别出 `<body onresize=print()>`，把 `onresize` 事件处理器建立到文档的 body 上；
+5. iframe 加载完成后，父页面的 `onload="this.style.width='100px'"` 执行，把 iframe 的宽度从默认值改为 `100px`；
+6. iframe 的视口大小发生变化，浏览器向 iframe 内部的 `window` 派发 `resize` 事件；
+7. `<body onresize=print()>` 执行，调用 `print()`，lab 判定完成。
+
+> 父页面只修改了自己 iframe 元素的宽度，不需要读取 iframe 内部 DOM；触发 `resize` 是浏览器的正常 iframe 行为。
+
+## 六、几个容易混淆的点
+
+- 这题依然是 **反射型 XSS**：payload 在每次请求的响应中回显，没有被存到服务器数据库里。
+- Exploit server 只是用来托管 `iframe` 包装页面并投递链接，真正接收 `search` 参数并反射 payload 的仍然是漏洞 lab 服务器。
+- `iframe` 里加载的是完整的 HTML 文档，有独立的 DOM、window 和 JS 运行环境，但没有单独的地址栏等浏览器界面。
+- `<img src=1 onerror=print()>` 等常规 payload 不行，是 WAF 黑名单的问题；`body` + `onresize` 是枚举出来且能自动触发的组合。
+- WAF 的黑名单很难穷尽所有 HTML 标签和事件，这是本题能被绕过的根本原因。
+
+## 七、修复建议
+
+- 对回显到 HTML 中的用户输入做**按上下文的输出编码**，例如将 `<`、`>` 等转义为 HTML 实体；
+- 不要只依赖黑名单 WAF 或关键字过滤，黑名单容易漏掉不常见但合法的标签/事件；
+- 如需允许部分 HTML，使用基于白名单的可靠清理库；
+- 配置 CSP 等纵深防御措施，但不能用其代替输出编码；
+- 将 WAF 作为额外的检测/缓解层，而不是根本修复手段。
+
+## 参考
+
+- [PortSwigger Lab: Reflected XSS into HTML context with most tags and attributes blocked](https://portswigger.net/web-security/cross-site-scripting/contexts/lab-html-context-with-most-tags-and-attributes-blocked)
+- [PortSwigger XSS cheat sheet](https://portswigger.net/web-security/cross-site-scripting/cheat-sheet)
