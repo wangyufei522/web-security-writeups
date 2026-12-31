@@ -1,0 +1,22 @@
+# 本题关键点在于 > < 被编码，但是"没有被编码
+><被编码后,提交内容会变成类似于 &lt;script&gt;alert(1)&lt;/script&gt;
+浏览器解析时会把 &lt; 还原成文本字符 <，所以只显示文本 <script>alert(1)</script>，不会执行
+
+
+# 注意！！！
+题目有两个回显点，只通过“0 search for...”会误判双引号也被编码！
+回显点 1：<h1>0 search results for '&quot;&gt;'</h1>
+回显点 2：<input type=text placeholder='Search the blog...' name=search value=""&gt;">
+回显点2中双引号没有被编码，这就是我们的注入点。
+
+有多种 events 可用，但是若选onclick这种事件，在受害者浏览器中不一定攻击成功，因为受害者不一定会有点击事件
+因此要选择在受害者浏览器也能成功的，一般来说就是自动事件，比如自动聚焦
+
+我选的是 " autofocus onfocus="alert(1)
+拼接后回显点 2 变成 <input ... value="" autofocus onfocus="alert(1)">
+即第一个双引号闭合value，而value本身的第二个双引号闭合"alert(1)的第二个双引号
+这是自动聚焦事件，在受害者浏览器也能攻击成功，缺点是会无限弹窗
+
+题目选的是"onmouseover="alert(1)
+拼接后是 <input ... value=""onmouseover="alert(1)"> （两个属性之间是允许无空格的）
+当鼠标滑过搜索框，即弹窗
