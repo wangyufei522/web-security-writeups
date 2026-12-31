@@ -1,0 +1,37 @@
+## 本实验禁用了大部分关键字，即黑名单
+
+将包send to intruder，从cheat sheet下载payload字典，先爆破tags
+发现大部分tags都返回400，只有“body”返回200，说明body标签没被黑名单禁止
+
+接着爆破events，同样的方法
+发现有不少events都没被禁止，但由于题目要求不允许交互式触发，因此选择onresize
+所以最终payload结构应为 <body onresize=print()>
+
+但是`onresize` 只有在窗口或视口大小发生变化时才会触发。页面正常加载本身不会产生 resize 事件
+如果手动拖动窗口缩放，又违反了题目“不能依赖用户交互”的要求。
+所以需要让受害者的浏览器加载页面后，**自动**发生一次视口尺寸变化。
+这里使用 PortSwigger 提供的 **Exploit server**：它用于托管攻击者页面，不是漏洞 lab 服务器。漏洞仍然是反射型 XSS。
+
+打开 lab 的 **Exploit server**，在 Body 中填入：
+<iframe src="https://YOUR-LAB-ID.web-security-academy.net/?search=%22%3E%3Cbody%20onresize=print()%3E" onload="this.style.width='100px'"></iframe>
+把 `YOUR-LAB-ID` 替换成自己的 lab 实例 ID。
+
+## 完整触发链
+
+1. 模拟受害者打开 Exploit server 上的攻击页面；
+2. 页面里的 `<iframe>` 让受害者浏览器请求漏洞 lab 地址：
+
+   ```text
+   https://YOUR-LAB-ID.web-security-academy.net/?search="><body onresize=print()>
+   ```
+
+3. lab 服务器把 `search` 的值反射进 HTML 响应；
+4. 浏览器解析响应，识别出 `<body onresize=print()>`，把 `onresize` 事件处理器建立到文档的 body 上；
+5. iframe 加载完成后，父页面的 `onload="this.style.width='100px'"` 执行，把 iframe 的宽度从默认值改为 `100px`；
+6. iframe 的视口大小发生变化，浏览器向 iframe 内部的 `window` 派发 `resize` 事件；
+7. `<body onresize=print()>` 执行，调用 `print()`，lab 判定完成。
+
+> 父页面只修改了自己 iframe 元素的宽度，不需要读取 iframe 内部 DOM；触发 `resize` 是浏览器的正常 iframe 行为。
+
+
+总的来说，大部分 tags 被禁，大部分 events 被禁，就去爆破，找到能用的，然后构造 payload
