@@ -1,0 +1,24 @@
+## 几个简单题连着写
+
+# 当 XSS 的输入点位于响应中已有的 JavaScript 代码里时，会出现很多种不同的情况，需要采用不同的技术才能成功利用。
+这时输入会被当作 JavaScript 源码的一部分，不再是 HTML 标签或属性。具体怎么利用，取决于输入落在 JS 的什么位置、周围有什么符号、应用做了什么转义。
+
+首先分清encoded和escaping：
+encoded是编码，比如 <> 编码成 &lt、&lg, 这种情况下不能用普通的</script>方法了
+escaping是转义，便是反斜杠之后的字符要以普通文本解释，而不能当做闭合符，如单引号被转义成\'
+
+# 第一题是：当输入落在 <script> 内的 JavaScript 字符串里，而且不好用引号逃出。
+可以直接用 </script> 提前结束脚本块，再插入新的 HTML 标签。
+</script><img src=1 onerror=alert(document.domain)>
+因为解析顺序是：先把 HTTP 响应当 HTML 解析
+   → 识别出 <script> 块的内容
+   → 再把这些 JS 源码交给 JS 引擎解析执行
+   
+HTML 解析器在“script 数据”状态时，只认字面上的 </script>，不管它在 JavaScript 里是不是普通字符串或注释。所以：
+HTML 解析器在 var input = ' 后面看到 </script>，立即认为 Script 块结束；
+因此后面的 <img src=1 onerror=alert(document.domain)> 就变成了普通 HTML，被解析成一个真正的 <img> 元素，执行后弹窗被触发
+
+# 第二题因为<>被编码，且单引号被转义，所以不能用第一题的方法
+但是可以用\';alert(1)//
+由于单引号被转义成\'，因此拼接进语句后，会变成  var searchTerms = '\\';alert(1)//';
+这样第一个反斜杠转义第二个反斜杠，单引号又变成普通的边界符。//注释最后一个单引号，避免语法错误导致这条语句不执行
