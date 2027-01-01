@@ -1,0 +1,14 @@
+## 本题利用anchor href
+ anchor指的是锚点，即<a>标签，常见如下：
+<a href="/about">About</a>              <!-- 站内链接 -->
+<a href="https://example.com">外部链接</a>
+<a href="mailto:a@b.com">发邮件</a>
+<a href="#section2">跳到页内锚点</a>     <!-- 跳到 id="section2" 的元素 -->
+
+本题提交评论时，在website中填入随机测试值“456”后提交，然后回到 blog 界面，并在burp中观察response报文，发现：
+<a id="author" href="456">123</a>
+这表示用户名此时有href属性，链接是456.鼠标点击刚刚发布的评论的author名“123”上，发现其确实可点击并跳转。
+因此将website的值从“456”改成“javascript:alert(1)”
+此时再点击author名，就会出现弹窗。
+
+别的用户点击我们发布的评论的author名也会出现弹窗，因此这是个stored型漏洞
