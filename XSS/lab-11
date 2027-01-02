@@ -12,7 +12,7 @@ website 的内容要求与请求格式一致，也就是说要以http:// 开头
         </a>
           | 02 January 2027
 即我们提交的评论的author名被附上了href属性。
-但是这题和lab-08不一样，因为要求用http://开头，所以无法用javascript：alert(1)的方法解
+但是这题和lab-09不一样，因为要求用http://开头，所以无法用javascript：alert(1)的方法解
 那就利用编码，输入时就输入单引号编码后的值，这样服务器不会将单引号转义成\'，而是直接拼接进属性
 浏览器发现其在属性中，会先解码，于是还原成单引号，接着对onclick进行js解析，单引号就会成功闭合
 payload：
@@ -20,4 +20,7 @@ http://foo?&apos;-alert(1)-&apos;
 拼接后:
 onclick="...tracker.track('http://foo?&apos;-alert(1)-&apos;');"
 即onclick="...tracker.track('http://foo?'-alert(1)-'');"
-这里
+
+## 注意编码和转义的区别！！
+## 注意服务器和浏览器分别对什么敏感，对什么属性进行什么解析！！
+                                  （如href属性进行url解析，对onclick等事件进行js解析）
